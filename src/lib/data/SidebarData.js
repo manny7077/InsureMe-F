@@ -1,4 +1,4 @@
-import { LayoutDashboard, Shield, FileText, CreditCard, BarChart3, Bell, UserCheck } from "lucide-react"
+import { LayoutDashboard, Shield, FileText, CreditCard, BarChart3, Bell, UserCheck, ChartAreaIcon } from "lucide-react"
 
 export const getSidebarData = (userRole, userGroups) => {
   const isInsurer = userRole === "Insurer" || userGroups?.includes("Insurer")
@@ -15,6 +15,11 @@ export const getSidebarData = (userRole, userGroups) => {
               url: "/dashboard/claims-management",
               icon: FileText,
             },
+            // {
+            //   title: "Analytics",
+            //   url: "/dashboard/analytics",
+            //   icon: ChartAreaIcon,
+            // },
 
           ],
         },

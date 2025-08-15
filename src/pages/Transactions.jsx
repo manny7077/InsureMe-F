@@ -14,13 +14,15 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Pagination } from "@/components/ui/pagination"
 import {
   ArrowLeft,
-  CreditCard,
   AlertCircle,
   Calendar,
   Filter,
-  Download,
   Search,
   TrendingUp,
+  ArrowUpRight,
+  ArrowDownLeft,
+  Wallet,
+  CreditCard,
   Shield,
 } from "lucide-react"
 
@@ -31,6 +33,7 @@ export default function Transactions() {
   const [error, setError] = useState(null)
   const [searchQuery, setSearchQuery] = useState("")
   const [typeFilter, setTypeFilter] = useState("all")
+  const [directionFilter, setDirectionFilter] = useState("all")
   const [dateFilter, setDateFilter] = useState("all")
   const [currentPage, setCurrentPage] = useState(1)
   const [itemsPerPage, setItemsPerPage] = useState(10)
@@ -42,12 +45,9 @@ export default function Transactions() {
       try {
         setError(null)
         const res = await api.get("/recent-transactions/")
-        // Handle both array and object response structures
         const transactionList = Array.isArray(res.data) ? res.data : res.data.transactions || []
         setTransactionData(transactionList)
         setFilteredTransactions(transactionList)
-
-        // Store the full response for accessing policy_payment_count
         setApiResponse(res.data)
       } catch (err) {
         console.error("Failed to fetch transactions", err)
@@ -59,7 +59,19 @@ export default function Transactions() {
     fetchTransactions()
   }, [])
 
-  // Filter transactions based on search and filters
+  const getTransactionDirection = (type) => {
+    switch (type) {
+      case "Policy Payment":
+        return "outgoing"
+      case "Claim Payout":
+        return "incoming"
+      case "Refund":
+        return "incoming"
+      default:
+        return "outgoing"
+    }
+  }
+
   useEffect(() => {
     if (!transactionData) {
       setFilteredTransactions([])
@@ -68,23 +80,28 @@ export default function Transactions() {
 
     let filtered = transactionData
 
-    // Search filter
     if (searchQuery) {
       filtered = filtered.filter(
         (tx) =>
           tx.policy_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
           tx.type?.toLowerCase().includes(searchQuery.toLowerCase()) ||
           tx.amount?.toString().includes(searchQuery) ||
-          tx.momo_number?.includes(searchQuery),
+          tx.momo_number?.includes(searchQuery) ||
+          tx.claim_number?.toLowerCase().includes(searchQuery.toLowerCase()),
       )
     }
 
-    // Type filter
     if (typeFilter !== "all") {
-      filtered = filtered.filter((tx) => tx.type?.toLowerCase().replace(" ", "_") === typeFilter)
+      filtered = filtered.filter((tx) => {
+        const normalizedType = tx.type?.toLowerCase().replace(" ", "_")
+        return normalizedType === typeFilter
+      })
     }
 
-    // Date filter
+    if (directionFilter !== "all") {
+      filtered = filtered.filter((tx) => getTransactionDirection(tx.type) === directionFilter)
+    }
+
     if (dateFilter !== "all") {
       const now = new Date()
       const filterDate = new Date()
@@ -110,16 +127,13 @@ export default function Transactions() {
     }
 
     setFilteredTransactions(filtered)
-    setCurrentPage(1) // Reset to first page when filters change
-  }, [transactionData, searchQuery, typeFilter, dateFilter])
+    setCurrentPage(1)
+  }, [transactionData, searchQuery, typeFilter, directionFilter, dateFilter])
 
-  // Pagination
   const totalPages = Math.ceil((filteredTransactions?.length || 0) / itemsPerPage)
   const startIndex = (currentPage - 1) * itemsPerPage
   const paginatedTransactions = filteredTransactions?.slice(startIndex, startIndex + itemsPerPage) || []
 
-  // Calculate totals
-  const totalAmount = (filteredTransactions || []).reduce((sum, tx) => sum + Number.parseFloat(tx.amount || 0), 0)
   const policyPayments = (filteredTransactions || []).filter((tx) => tx.type === "Policy Payment").length
 
   const getTypeBadge = (type) => {
@@ -131,10 +145,11 @@ export default function Transactions() {
             Policy Payment
           </Badge>
         )
-      case "Claim Payment":
+      case "Claim Payout":
         return (
           <Badge className="bg-green-100 text-green-800 hover:bg-green-200 dark:bg-green-900/30 dark:text-green-400">
-            Claim Payment
+            <CreditCard className="w-3 h-3 mr-1" />
+            Claim Payout
           </Badge>
         )
       case "Refund":
@@ -161,7 +176,6 @@ export default function Transactions() {
   return (
     <div className="min-h-screen bg-background p-6">
       <div className="max-w-6xl mx-auto">
-        {/* Header Section */}
         <header className="mb-8">
           <div className="flex items-center gap-4 mb-4">
             <Button variant="ghost" size="sm" onClick={() => navigate(-1)} className="flex items-center gap-2">
@@ -171,13 +185,12 @@ export default function Transactions() {
           </div>
           <div className="flex items-center justify-between flex-wrap gap-4">
             <div className="flex items-center gap-3">
-              <CreditCard className="h-8 w-8 text-primary" />
+              <Wallet className="h-8 w-8 text-primary" />
               <div>
                 <h1 className="text-3xl font-bold text-foreground">Transaction History</h1>
-                <p className="text-muted-foreground">View and manage all your payment transactions</p>
+                <p className="text-muted-foreground">View all your payments and claim payouts</p>
               </div>
             </div>
-     
           </div>
         </header>
 
@@ -189,13 +202,41 @@ export default function Transactions() {
         )}
 
         {/* Summary Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
           <Card>
             <CardContent className="p-6">
               <div className="flex items-center justify-between">
                 <div>
-                  <p className="text-sm font-medium text-muted-foreground">Total Amount</p>
-                  <p className="text-2xl font-bold text-card-foreground">GHS {totalAmount.toLocaleString()}</p>
+                  <p className="text-sm font-medium text-muted-foreground">Total Amount Paid</p>
+                  <p className="text-2xl font-bold text-grey-600">
+                    GHS{" "}
+                    {(filteredTransactions || [])
+                      .filter((tx) => tx.type === "Policy Payment")
+                      .reduce((sum, tx) => sum + Number.parseFloat(tx.amount || 0), 0)
+                      .toLocaleString()}
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-1">Premium payments</p>
+                </div>
+                <TrendingUp className="h-8 w-8 text-grey-500" />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardContent className="p-6">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-muted-foreground">Total Amount Received</p>
+                  <p className="text-2xl font-bold text-green-600">
+                    GHS{" "}
+                    {(
+                      apiResponse?.total_received ||
+                      (filteredTransactions || [])
+                        .filter((tx) => tx.type === "Claim Payout")
+                        .reduce((sum, tx) => sum + Number.parseFloat(tx.amount || 0), 0)
+                    ).toLocaleString()}
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-1">Claim payouts</p>
                 </div>
                 <TrendingUp className="h-8 w-8 text-green-500" />
               </div>
@@ -230,14 +271,13 @@ export default function Transactions() {
         </div>
 
         
-
         {/* Transactions Table */}
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Filter className="h-5 w-5" />
               Transactions
-              {(searchQuery || typeFilter !== "all" || dateFilter !== "all") && (
+              {(searchQuery || typeFilter !== "all" || directionFilter !== "all" || dateFilter !== "all") && (
                 <Badge variant="secondary" className="ml-2">
                   {filteredTransactions.length} filtered
                 </Badge>
@@ -268,19 +308,20 @@ export default function Transactions() {
               </div>
             ) : filteredTransactions.length === 0 ? (
               <div className="text-center py-12">
-                <CreditCard className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+                <Wallet className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
                 <h3 className="text-lg font-medium text-card-foreground mb-2">No transactions found</h3>
                 <p className="text-sm text-muted-foreground mb-6">
-                  {searchQuery || typeFilter !== "all" || dateFilter !== "all"
+                  {searchQuery || typeFilter !== "all" || directionFilter !== "all" || dateFilter !== "all"
                     ? "Try adjusting your search criteria or filters."
                     : "You haven't made any transactions yet."}
                 </p>
-                {(searchQuery || typeFilter !== "all" || dateFilter !== "all") && (
+                {(searchQuery || typeFilter !== "all" || directionFilter !== "all" || dateFilter !== "all") && (
                   <Button
                     variant="outline"
                     onClick={() => {
                       setSearchQuery("")
                       setTypeFilter("all")
+                      setDirectionFilter("all")
                       setDateFilter("all")
                     }}
                   >
@@ -291,48 +332,60 @@ export default function Transactions() {
             ) : (
               <>
                 <div className="space-y-4">
-                  {paginatedTransactions.map((transaction, index) => (
-                    <div
-                      key={index}
-                      className="flex items-center space-x-4 p-4 border border-border rounded-lg hover:bg-muted/50 transition-colors"
-                    >
-                      <Avatar className="h-10 w-10">
-                        <AvatarFallback className="bg-primary/10 text-primary">
-                          {transaction.policy_name
-                            ?.split(" ")
-                            .map((word) => word[0])
-                            .join("")
-                            .toUpperCase() || "TX"}
-                        </AvatarFallback>
-                      </Avatar>
+                  {paginatedTransactions.map((transaction, index) => {
+                    const direction = getTransactionDirection(transaction.type)
+                    const isIncoming = direction === "incoming"
 
-                      <div className="flex-1 space-y-1">
-                        <div className="flex items-center gap-2">
-                          <p className="font-medium text-card-foreground">{transaction.policy_name}</p>
-                          {getTypeBadge(transaction.type)}
-                        </div>
-                        <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                          <span className="flex items-center gap-1">
-                            <Calendar className="h-3 w-3" />
-                            {formatDate(transaction.timestamp)}
-                          </span>
-                          {transaction.momo_number && (
-                            <span className="font-mono text-xs">MoMo: {transaction.momo_number}</span>
+                    return (
+                      <div
+                        key={transaction.id || index}
+                        className="flex items-center space-x-4 p-4 border border-border rounded-lg hover:bg-muted/50 transition-colors"
+                      >
+                        <Avatar className="h-10 w-10">
+                          <AvatarFallback
+                            className={`${isIncoming ? "bg-green-100 text-green-700" : "bg-red-100 text-grey-700"}`}
+                          >
+                            {transaction.policy_name
+                              ?.split(" ")
+                              .map((word) => word[0])
+                              .join("")
+                              .toUpperCase() || (isIncoming ? "IN" : "OUT")}
+                          </AvatarFallback>
+                        </Avatar>
+
+                        <div className="flex-1 space-y-1">
+                          <div className="flex items-center gap-2">
+                            <p className="font-medium text-card-foreground">{transaction.policy_name}</p>
+                            {getTypeBadge(transaction.type)}
+                          </div>
+                          <div className="flex items-center gap-4 text-sm text-muted-foreground">
+                            <span className="flex items-center gap-1">
+                              <Calendar className="h-3 w-3" />
+                              {formatDate(transaction.timestamp)}
+                            </span>
+                            {transaction.momo_number && (
+                              <span className="font-mono text-xs">MoMo: {transaction.momo_number}</span>
+                            )}
+                            {transaction.claim_number && (
+                              <span className="text-xs">Claim: #{transaction.claim_number}</span>
+                            )}
+                          </div>
+                          {transaction.claim_title && (
+                            <p className="text-xs text-muted-foreground">{transaction.claim_title}</p>
                           )}
                         </div>
-                      </div>
 
-                      <div className="text-right">
-                        <p className="font-bold text-lg text-card-foreground">
-                          GHS {Number.parseFloat(transaction.amount).toLocaleString()}
-                        </p>
-                        <p className="text-xs text-muted-foreground">{transaction.type}</p>
+                        <div className="text-right">
+                          <p className={`font-bold text-lg ${isIncoming ? "text-green-600" : "text-grey-600"}`}>
+                            {isIncoming ? "+" : ""}GHS {Number.parseFloat(transaction.amount).toLocaleString()}
+                          </p>
+                          <p className="text-xs text-muted-foreground">{isIncoming ? "Received" : "Paid"}</p>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    )
+                  })}
                 </div>
 
-                {/* Pagination */}
                 <div className="mt-6">
                   <Pagination
                     currentPage={currentPage}
@@ -353,3 +406,4 @@ export default function Transactions() {
     </div>
   )
 }
+

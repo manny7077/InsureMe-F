@@ -1,5 +1,3 @@
-"use client"
-
 import { useEffect, useState } from "react"
 import api from "@/lib/api"
 import { Card, CardHeader, CardTitle, CardContent, CardDescription } from "@/components/ui/card"
@@ -11,7 +9,17 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
 import { Calendar } from "@/components/ui/calendar"
 import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover"
-import { AlertCircle, CalendarIcon, CheckCircle, Clock, FileText, Info, ChevronDown, ChevronUp } from "lucide-react"
+import {
+  AlertCircle,
+  CalendarIcon,
+  CheckCircle,
+  Clock,
+  FileText,
+  Info,
+  ChevronDown,
+  ChevronUp,
+  MessageSquare,
+} from "lucide-react"
 import { TimePicker } from "@/components/ui/time-picker"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -34,6 +42,8 @@ export default function Claims() {
     location: "",
     incident_type: "",
   })
+  const [selectedFiles, setSelectedFiles] = useState([])
+  const [selectedPolicy, setSelectedPolicy] = useState(null)
 
   useEffect(() => {
     async function loadInitialData() {
@@ -53,11 +63,60 @@ export default function Claims() {
     loadInitialData()
   }, [])
 
+  // Get selected policy details for validation
+  const getSelectedPolicyDetails = () => {
+    if (!form.policy_id) return null
+    return policies.find((p) => String(p.policy_id) === String(form.policy_id))
+  }
+
+  // Validate claim amount against coverage
+  const validateClaimAmount = (amount) => {
+    const policy = getSelectedPolicyDetails()
+    if (!policy || !amount) return { isValid: true, message: "" }
+
+    const claimAmount = Number.parseFloat(amount)
+    const coverageAmount = Number.parseFloat(policy.coverage_amount)
+
+    if (claimAmount > coverageAmount) {
+      return {
+        isValid: false,
+        message: `Claim amount cannot exceed your ${policy.plan} plan coverage of GHS ${coverageAmount.toLocaleString()}`,
+      }
+    }
+
+    return { isValid: true, message: "" }
+  }
+
   async function handleSubmit(e) {
     e.preventDefault()
+
+    // Validate claim amount
+    const validation = validateClaimAmount(form.claim_amount)
+    if (!validation.isValid) {
+      toast.error(validation.message)
+      return
+    }
+
     setSubmitting(true)
     try {
-      await api.post("submit-claim/", form)
+      const formData = new FormData()
+
+      // Add form fields
+      Object.keys(form).forEach((key) => {
+        formData.append(key, form[key])
+      })
+
+      // Add files
+      selectedFiles.forEach((file) => {
+        formData.append("documents", file)
+      })
+
+      await api.post("submit-claim/", formData, {
+        headers: {
+          "Content-Type": "multipart/form-data",
+        },
+      })
+
       toast.success("Claim submitted successfully!")
       setForm({
         policy_id: "",
@@ -68,6 +127,9 @@ export default function Claims() {
         location: "",
         incident_type: "",
       })
+      setSelectedFiles([])
+      setSelectedPolicy(null)
+
       const refreshed = await api.get("claims/")
       setClaims(refreshed.data)
     } catch (err) {
@@ -78,33 +140,30 @@ export default function Claims() {
     }
   }
 
-  // Helper function to get status badge
-  const getStatusBadge = (status) => {
-    switch (status?.toLowerCase()) {
-      case "approved":
-        return (
-          <Badge className="bg-green-100 text-green-800 hover:bg-green-200">
-            <CheckCircle className="w-3 h-3 mr-1" />
-            Approved
-          </Badge>
-        )
-      case "pending":
-        return (
-          <Badge className="bg-yellow-100 text-yellow-800 hover:bg-yellow-200">
-            <Clock className="w-3 h-3 mr-1" />
-            Pending
-          </Badge>
-        )
-      case "rejected":
-        return (
-          <Badge variant="destructive">
-            <AlertCircle className="w-3 h-3 mr-1" />
-            Rejected
-          </Badge>
-        )
-      default:
-        return <Badge variant="outline">{status}</Badge>
-    }
+  // Handle file change
+  const handleFileChange = (e) => {
+    const files = Array.from(e.target.files)
+    const maxSize = 5 * 1024 * 1024 // 5MB
+    const allowedTypes = ["image/jpeg", "image/png", "image/jpg", "application/pdf", "image/webp"]
+
+    const validFiles = files.filter((file) => {
+      if (file.size > maxSize) {
+        toast.error(`${file.name} is too large. Maximum size is 5MB.`)
+        return false
+      }
+      if (!allowedTypes.includes(file.type)) {
+        toast.error(`${file.name} is not a supported file type.`)
+        return false
+      }
+      return true
+    })
+
+    setSelectedFiles((prev) => [...prev, ...validFiles])
+  }
+
+  // Remove file
+  const removeFile = (index) => {
+    setSelectedFiles((prev) => prev.filter((_, i) => i !== index))
   }
 
   // Toggle claim expansion
@@ -170,7 +229,11 @@ export default function Claims() {
                         <Label htmlFor="policy">Policy</Label>
                         <Select
                           value={form.policy_id}
-                          onValueChange={(val) => setForm((f) => ({ ...f, policy_id: val }))}
+                          onValueChange={(val) => {
+                            const policy = policies.find((p) => String(p.policy_id) === String(val))
+                            setSelectedPolicy(policy)
+                            setForm((f) => ({ ...f, policy_id: val }))
+                          }}
                           required
                         >
                           <SelectTrigger id="policy" className="h-10">
@@ -228,6 +291,7 @@ export default function Claims() {
                                   date_of_occurrence: d.toISOString().split("T")[0],
                                 }))
                               }
+                              disabled={(date) => date > new Date()}
                               initialFocus
                             />
                           </PopoverContent>
@@ -270,7 +334,7 @@ export default function Claims() {
                       </div>
                     </div>
 
-                    {/* Claim Amount */}
+                    {/* Claim Amount with validation */}
                     <div className="space-y-2">
                       <Label htmlFor="claim_amount">Claim Amount (GHS)</Label>
                       <Input
@@ -282,9 +346,87 @@ export default function Claims() {
                         className="h-10"
                         required
                       />
+
+                      {/* Coverage info and validation */}
+                      {selectedPolicy && (
+                        <div className="text-sm space-y-1">
+                          <p className="text-muted-foreground">
+                            Your {selectedPolicy.plan} plan coverage:
+                            <span className="font-semibold text-primary ml-1">
+                              GHS {Number.parseFloat(selectedPolicy.coverage_amount).toLocaleString()}
+                            </span>
+                          </p>
+                          {form.claim_amount && (
+                            <div>
+                              {validateClaimAmount(form.claim_amount).isValid ? (
+                                <p className="text-green-600 text-xs flex items-center gap-1">
+                                  <CheckCircle className="h-3 w-3" />
+                                  Claim amount is within coverage limit
+                                </p>
+                              ) : (
+                                <p className="text-red-600 text-xs flex items-center gap-1">
+                                  <AlertCircle className="h-3 w-3" />
+                                  {validateClaimAmount(form.claim_amount).message}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
 
-                    <Button type="submit" className="w-full h-11" disabled={submitting || !form.policy_id}>
+                    {/* Document Upload */}
+                    <div className="space-y-2">
+                      <Label htmlFor="documents">Supporting Documents</Label>
+                      <div className="space-y-3">
+                        <Input
+                          id="documents"
+                          type="file"
+                          multiple
+                          accept=".jpg,.jpeg,.png,.pdf,.webp"
+                          onChange={handleFileChange}
+                          className="h-10"
+                        />
+                        <p className="text-xs text-muted-foreground">
+                          Upload supporting documents (images, PDFs). Max 5MB per file.
+                        </p>
+
+                        {/* Selected Files Display */}
+                        {selectedFiles.length > 0 && (
+                          <div className="space-y-2">
+                            <p className="text-sm font-medium">Selected Files:</p>
+                            <div className="space-y-2">
+                              {selectedFiles.map((file, index) => (
+                                <div key={index} className="flex items-center justify-between p-2 bg-muted rounded-lg">
+                                  <div className="flex items-center gap-2">
+                                    <FileText className="h-4 w-4" />
+                                    <span className="text-sm">{file.name}</span>
+                                    <span className="text-xs text-muted-foreground">
+                                      ({(file.size / 1024 / 1024).toFixed(2)} MB)
+                                    </span>
+                                  </div>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={() => removeFile(index)}
+                                    className="h-6 w-6 p-0"
+                                  >
+                                    ×
+                                  </Button>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+
+                    <Button
+                      type="submit"
+                      className="w-full h-11"
+                      disabled={submitting || !form.policy_id || !validateClaimAmount(form.claim_amount).isValid}
+                    >
                       {submitting ? "Submitting..." : "Submit Claim"}
                     </Button>
                   </form>
@@ -345,7 +487,7 @@ export default function Claims() {
                             <div className="flex items-center justify-between">
                               <div className="flex items-center space-x-6 text-sm">
                                 <div>
-                                  <span className="text-muted-foreground">Amount: </span>
+                                  <span className="text-muted-foreground">Requested Amount: </span>
                                   <span className="font-medium">
                                     GHS {Number.parseFloat(claim.claim_amount).toLocaleString()}
                                   </span>
@@ -376,9 +518,19 @@ export default function Claims() {
                                   </div>
                                   {claim.approval_date && (
                                     <div>
-                                      <p className="text-muted-foreground">Approval Date</p>
+                                      <p className="text-muted-foreground">
+                                        {claim.status === "Approved" ? "Approval Date" : "Decision Date"}
+                                      </p>
                                       <p className="font-medium">
                                         {new Date(claim.approval_date).toLocaleDateString()}
+                                      </p>
+                                    </div>
+                                  )}
+                                  {claim.payout_amount && (
+                                    <div>
+                                      <p className="text-muted-foreground">Payout Amount</p>
+                                      <p className="font-medium text-green-600">
+                                        GHS {Number.parseFloat(claim.payout_amount).toLocaleString()}
                                       </p>
                                     </div>
                                   )}
@@ -388,6 +540,51 @@ export default function Claims() {
                                   <div className="bg-background p-3 rounded-lg">
                                     <p className="text-muted-foreground text-xs mb-1">Description</p>
                                     <div className="text-sm whitespace-pre-line">{claim.description}</div>
+                                  </div>
+                                )}
+
+                                {/* Adjustment Note - Show for Approved/Denied claims */}
+                                {(claim.status === "Approved" || claim.status === "Denied") &&
+                                  claim.adjustment_note && (
+                                    <div className="p-3 bg-muted/50 rounded-lg border-l-4 border-l-primary">
+                                      <div className="flex items-center gap-2 mb-2">
+                                        <MessageSquare className="h-4 w-4 text-primary" />
+                                        <p className="text-sm font-medium text-primary">
+                                          {claim.status === "Approved" ? "Approval Notes" : "Denial Reason"}
+                                        </p>
+                                      </div>
+                                      <div className="text-sm text-muted-foreground whitespace-pre-line">
+                                        {claim.adjustment_note}
+                                      </div>
+                                    </div>
+                                  )}
+
+                                {/* Documents section in expanded view */}
+                                {claim.documents && claim.documents.length > 0 && (
+                                  <div className="bg-background p-3 rounded-lg">
+                                    <p className="text-muted-foreground text-xs mb-2">Supporting Documents</p>
+                                    <div className="space-y-2">
+                                      {claim.documents.map((doc, index) => (
+                                        <div key={doc.id || index} className="flex items-center gap-2 text-sm">
+                                          <FileText className="h-4 w-4 text-muted-foreground" />
+                                          <button
+                                            type="button"
+                                            className="text-primary hover:underline text-left"
+                                            onClick={(e) => {
+                                              e.preventDefault()
+                                              e.stopPropagation()
+                                              console.log("Opening document:", doc.file_url)
+                                              window.open(doc.file_url, "_blank", "noopener,noreferrer")
+                                            }}
+                                          >
+                                            {doc.filename || `Document ${index + 1}`}
+                                          </button>
+                                          <span className="text-xs text-muted-foreground">
+                                            (Uploaded: {new Date(doc.uploaded_at).toLocaleDateString()})
+                                          </span>
+                                        </div>
+                                      ))}
+                                    </div>
                                   </div>
                                 )}
                               </div>
@@ -405,4 +602,40 @@ export default function Claims() {
       </div>
     </div>
   )
+}
+
+// Helper function to get status badge
+const getStatusBadge = (status) => {
+  switch (status?.toLowerCase()) {
+    case "approved":
+      return (
+        <Badge className="bg-green-100 text-green-800 hover:bg-green-200">
+          <CheckCircle className="w-3 h-3 mr-1" />
+          Approved
+        </Badge>
+      )
+    case "pending":
+      return (
+        <Badge className="bg-yellow-100 text-yellow-800 hover:bg-yellow-200">
+          <Clock className="w-3 h-3 mr-1" />
+          Pending
+        </Badge>
+      )
+    case "denied":
+      return (
+        <Badge variant="destructive">
+          <AlertCircle className="w-3 h-3 mr-1" />
+          Denied
+        </Badge>
+      )
+    case "rejected":
+      return (
+        <Badge variant="destructive">
+          <AlertCircle className="w-3 h-3 mr-1" />
+          Rejected
+        </Badge>
+      )
+    default:
+      return <Badge variant="outline">{status}</Badge>
+  }
 }

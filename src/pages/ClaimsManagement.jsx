@@ -26,7 +26,6 @@ import {
   Filter,
   Search,
   FileText,
-  DollarSign,
   User,
   Eye,
   BookOpenCheck,
@@ -92,7 +91,7 @@ export default function ClaimsManagement() {
         (claim) =>
           claim.claim_number?.toLowerCase().includes(searchQuery.toLowerCase()) ||
           claim.claimant?.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          claim.policy?.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          claim.policy_name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
           claim.description?.toLowerCase().includes(searchQuery.toLowerCase()),
       )
     }
@@ -167,7 +166,7 @@ export default function ClaimsManagement() {
 
   const ClaimProcessDialog = ({ claim, open, onOpenChange }) => {
     const [action, setAction] = useState("")
-    const [payoutAmount, setPayoutAmount] = useState(claim?.amount_requested || "")
+    const [payoutAmount, setPayoutAmount] = useState(claim?.claim_amount || "")
     const [adjustmentNote, setAdjustmentNote] = useState("")
 
     const handleSubmit = (e) => {
@@ -214,7 +213,7 @@ export default function ClaimsManagement() {
                   required
                 />
                 <p className="text-xs text-muted-foreground">
-                  Requested: GHS {Number.parseFloat(claim?.amount_requested || 0).toLocaleString()}
+                  Requested: GHS {Number.parseFloat(claim?.claim_amount || 0).toLocaleString()}
                 </p>
               </div>
             )}
@@ -281,12 +280,16 @@ export default function ClaimsManagement() {
                       {claim.claimant?.charAt(0).toUpperCase() || "C"}
                     </AvatarFallback>
                   </Avatar>
-                  <span className="text-sm font-medium">{claim.claimant}</span>
+                  <div>
+                    <span className="text-sm font-medium">{claim.claimant}</span>
+                    {claim.claimant_email && <p className="text-xs text-muted-foreground">{claim.claimant_email}</p>}
+                  </div>
                 </div>
               </div>
               <div>
                 <Label className="text-sm font-medium text-muted-foreground">Policy</Label>
-                <p className="mt-1 text-sm font-medium">{claim.policy}</p>
+                <p className="mt-1 text-sm font-medium">{claim.policy_name}</p>
+                {claim.policy_type && <p className="text-xs text-muted-foreground">{claim.policy_type} Plan</p>}
               </div>
             </div>
 
@@ -295,7 +298,7 @@ export default function ClaimsManagement() {
               <div>
                 <Label className="text-sm font-medium text-muted-foreground">Amount Requested</Label>
                 <p className="mt-1 text-lg font-bold text-card-foreground">
-                  GHS {Number.parseFloat(claim.amount_requested).toLocaleString()}
+                  GHS {Number.parseFloat(claim.claim_amount).toLocaleString()}
                 </p>
               </div>
               {claim.payout_amount && (
@@ -350,41 +353,43 @@ export default function ClaimsManagement() {
               </div>
             )}
 
-            {/* Incident Details */}
-            {(claim.incident_type || claim.location || claim.date_of_occurrence) && (
-              <div>
-                <Label className="text-sm font-medium text-muted-foreground mb-3 block">Incident Details</Label>
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                  {claim.incident_type && (
-                    <div>
-                      <Label className="text-xs text-muted-foreground">Type</Label>
-                      <p className="text-sm font-medium">{claim.incident_type}</p>
-                    </div>
-                  )}
-                  {claim.location && (
-                    <div>
-                      <Label className="text-xs text-muted-foreground">Location</Label>
-                      <p className="text-sm font-medium">{claim.location}</p>
-                    </div>
-                  )}
-                  {claim.date_of_occurrence && (
-                    <div>
-                      <Label className="text-xs text-muted-foreground">Date of Occurrence</Label>
-                      <p className="text-sm font-medium">
-                        {new Date(claim.date_of_occurrence).toLocaleDateString("en-GB")}
-                      </p>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
-
             {/* Processing Notes */}
             {claim.adjustment_note && (
               <div>
                 <Label className="text-sm font-medium text-muted-foreground">Processing Notes</Label>
                 <div className="mt-2 p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-200 dark:border-blue-800">
                   <p className="text-sm text-blue-800 dark:text-blue-200">{claim.adjustment_note}</p>
+                </div>
+              </div>
+            )}
+
+            {/* Documents section */}
+            {claim.documents && claim.documents.length > 0 && (
+              <div>
+                <Label className="text-sm font-medium text-muted-foreground mb-3 block">Supporting Documents</Label>
+                <div className="bg-background p-3 rounded-lg border">
+                  <div className="space-y-2">
+                    {claim.documents.map((doc, index) => (
+                      <div key={doc.id || index} className="flex items-center gap-2 text-sm">
+                        <FileText className="h-4 w-4 text-muted-foreground" />
+                        <button
+                          type="button"
+                          className="text-primary hover:underline text-left"
+                          onClick={(e) => {
+                            e.preventDefault()
+                            e.stopPropagation()
+                            console.log("Opening document:", doc.file_url)
+                            window.open(doc.file_url, "_blank", "noopener,noreferrer")
+                          }}
+                        >
+                          {doc.filename || `Document ${index + 1}`}
+                        </button>
+                        <span className="text-xs text-muted-foreground">
+                          (Uploaded: {new Date(doc.uploaded_at).toLocaleDateString()})
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
               </div>
             )}
@@ -402,7 +407,6 @@ export default function ClaimsManagement() {
                 >
                   Process Claim
                 </Button>
-               
               </div>
             )}
           </div>
@@ -484,7 +488,10 @@ export default function ClaimsManagement() {
                   <p className="text-2xl font-bold text-card-foreground">
                     GHS{" "}
                     {filteredClaims
-                      .reduce((sum, claim) => sum + Number.parseFloat(claim.amount_requested || 0), 0)
+                      .reduce(
+                        (sum, claim) => sum + Number.parseFloat(claim.payout_amount || claim.claim_amount || 0),
+                        0,
+                      )
                       .toLocaleString()}
                   </p>
                 </div>
@@ -609,17 +616,24 @@ export default function ClaimsManagement() {
                           </span>
                           <span className="flex items-center gap-1">
                             <Shield className="h-3 w-3" />
-                            {claim.policy}
+                            {claim.policy_name}
                           </span>
+                          {claim.policy_type && <span className="text-xs">({claim.policy_type} Plan)</span>}
                         </div>
-                        {claim.description && (
-                          <p className="text-xs text-muted-foreground line-clamp-1">{claim.description}</p>
-                        )}
+                        {claim.title && <p className="text-xs text-muted-foreground line-clamp-1">{claim.title}</p>}
                       </div>
 
                       <div className="text-right space-y-1">
                         <p className="font-bold text-lg text-card-foreground">
-                          GHS {Number.parseFloat(claim.amount_requested).toLocaleString()}
+                          GHS {Number.parseFloat(claim.payout_amount || claim.claim_amount).toLocaleString()}
+                        </p>
+                        {claim.payout_amount && claim.payout_amount !== claim.claim_amount && (
+                          <p className="text-xs text-muted-foreground line-through">
+                            Originally: GHS {Number.parseFloat(claim.claim_amount).toLocaleString()}
+                          </p>
+                        )}
+                        <p className="text-xs text-muted-foreground">
+                          {new Date(claim.claim_date).toLocaleDateString()}
                         </p>
                         <div className="flex gap-2">
                           {claim.status === "Pending" && (
