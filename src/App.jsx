@@ -14,7 +14,7 @@ import { SidebarProvider } from "@/components/ui/sidebar"
 import { Toaster } from "sonner"
 import Transactions from "./pages/Transactions"
 import ClaimsManagement from "./pages/ClaimsManagement"
-// import AnalyticsDashboard from "./pages/AnalyticsDashboard"
+import AnalyticsDashboard from "./pages/AnalyticsDashboard"
 
 // Protected Route Component
 function ProtectedRoute({ children, requiredRole = null }) {
@@ -103,14 +103,14 @@ function AppShell() {
             }
           />
 
-        {/* <Route
+        <Route
             path="analytics"
             element={
               <ProtectedRoute requiredRole="Insurer">
                 <AnalyticsDashboard />
               </ProtectedRoute>
             }
-          /> */}
+          />
         </Route>
       
 

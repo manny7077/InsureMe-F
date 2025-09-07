@@ -1,16 +1,35 @@
-import React from "react"
-import { cn } from "../../lib/utils"
+import * as React from "react"
+import * as ProgressPrimitive from "@radix-ui/react-progress"
+import { cn } from "@/lib/utils"
+import { cva } from "class-variance-authority"
 
-const Progress = React.forwardRef(({ className, value, max = 100, ...props }, ref) => (
-  <div ref={ref} className={cn("relative h-4 w-full overflow-hidden rounded-full bg-secondary", className)} {...props}>
-    <div
-      className="h-full w-full flex-1 bg-primary transition-all"
-      style={{
-        transform: `translateX(-${100 - (value || 0)}%)`,
-      }}
+const progressVariants = cva("h-full w-full flex-1 transition-all", {
+  variants: {
+    variant: {
+      default: "bg-primary",
+      secondary: "bg-secondary",
+      destructive: "bg-destructive",
+      warning: "bg-yellow-500",
+      success: "bg-green-500",
+    },
+  },
+  defaultVariants: {
+    variant: "default",
+  },
+})
+
+const Progress = React.forwardRef(({ className, value, variant, ...props }, ref) => (
+  <ProgressPrimitive.Root
+    ref={ref}
+    className={cn("relative h-4 w-full overflow-hidden rounded-full bg-secondary", className)}
+    {...props}
+  >
+    <ProgressPrimitive.Indicator
+      className={cn(progressVariants({ variant }))}
+      style={{ transform: `translateX(-${100 - (value || 0)}%)` }}
     />
-  </div>
+  </ProgressPrimitive.Root>
 ))
-Progress.displayName = "Progress"
+Progress.displayName = ProgressPrimitive.Root.displayName
 
 export { Progress }

@@ -15,11 +15,11 @@ export const getSidebarData = (userRole, userGroups) => {
               url: "/dashboard/claims-management",
               icon: FileText,
             },
-            // {
-            //   title: "Analytics",
-            //   url: "/dashboard/analytics",
-            //   icon: ChartAreaIcon,
-            // },
+            {
+              title: "Analytics",
+              url: "/dashboard/analytics",
+              icon: ChartAreaIcon,
+            },
 
           ],
         },
