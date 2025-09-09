@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { toast } from "sonner"
 import { Loader2 } from "lucide-react"
+import { Link } from "react-router-dom"
 
 export default function LoginForm() {
   const [username, setUsername] = useState("")
@@ -27,6 +28,12 @@ export default function LoginForm() {
         // Check if user is an insurer
         const isInsurer = result.user?.role === "Insurer" || result.user?.groups?.includes("Insurer")
 
+        console.log("Login successful:", {
+          user: result.user,
+          isInsurer,
+          navigatingTo: isInsurer ? "/dashboard/claims-management" : "/dashboard",
+        })
+
         // Show success toast
         toast.success(`Welcome back, ${result.user?.first_name || result.user?.username}!`, {
           description: isInsurer ? "Redirecting to Claims Management..." : "Redirecting to Dashboard...",
@@ -36,8 +43,10 @@ export default function LoginForm() {
         // Small delay to show the toast before navigation
         setTimeout(() => {
           if (isInsurer) {
+            console.log("Navigating insurer to claims management")
             navigate("/dashboard/claims-management")
           } else {
+            console.log("Navigating regular user to dashboard")
             navigate("/dashboard")
           }
         }, 500)
@@ -49,6 +58,7 @@ export default function LoginForm() {
         })
       }
     } catch (err) {
+      console.error("Login error:", err)
       // Additional error handling if needed
       toast.error("Login failed", {
         description: "Something went wrong. Please try again.",
@@ -62,7 +72,9 @@ export default function LoginForm() {
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
       <div className="grid gap-2">
-        <Label htmlFor="username">Username</Label>
+        <Label htmlFor="username" className="text-gray-900 dark:text-white">
+          Username
+        </Label>
         <Input
           id="username"
           value={username}
@@ -71,11 +83,14 @@ export default function LoginForm() {
           autoComplete="username"
           required
           disabled={isLoading}
+          className="border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
         />
       </div>
 
       <div className="grid gap-2">
-        <Label htmlFor="password">Password</Label>
+        <Label htmlFor="password" className="text-gray-900 dark:text-white">
+          Password
+        </Label>
         <Input
           id="password"
           type="password"
@@ -85,10 +100,11 @@ export default function LoginForm() {
           autoComplete="current-password"
           required
           disabled={isLoading}
+          className="border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 text-gray-900 dark:text-white"
         />
       </div>
 
-      <Button type="submit" className="w-full" disabled={isLoading}>
+      <Button type="submit" className="w-full bg-blue-600 hover:bg-blue-700 text-white" disabled={isLoading}>
         {isLoading ? (
           <>
             <Loader2 className="mr-2 h-4 w-4 animate-spin" />
@@ -98,6 +114,19 @@ export default function LoginForm() {
           "Login"
         )}
       </Button>
+
+      {/* Add this after the Login button */}
+      <div className="text-center">
+        <p className="text-sm text-gray-600 dark:text-gray-400">
+          Don't have an account?{" "}
+          <Link
+            to="/signup"
+            className="font-medium text-blue-600 hover:text-blue-500 dark:text-blue-400 dark:hover:text-blue-300"
+          >
+            Sign up
+          </Link>
+        </p>
+      </div>
     </form>
   )
 }

@@ -2,6 +2,7 @@
 
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom"
 import Login from "./pages/Login"
+import Signup from "./pages/SignUp"
 import DashboardLayout from "./components/layout/DashboardLayout"
 import Dashboard from "./pages/Dashboard"
 import Policies from "./pages/Policies"
@@ -73,6 +74,16 @@ function AppShell() {
           }
         />
 
+        {/* Public route - signup page */}
+        <Route
+          path="/signup"
+          element={
+            <PublicRoute>
+              <Signup />
+            </PublicRoute>
+          }
+        />
+
         {/* Protected dashboard routes */}
         <Route
           path="/dashboard"
@@ -91,9 +102,8 @@ function AppShell() {
           <Route path="my-policies" element={<MyPolicies />} />
           <Route path="claims" element={<Claims />} />
           <Route path="transactions" element={<Transactions />} />
-          
 
-          {/* Insurer-only route */}
+          {/* Insurer-only routes */}
           <Route
             path="claims-management"
             element={
@@ -102,8 +112,7 @@ function AppShell() {
               </ProtectedRoute>
             }
           />
-
-        <Route
+          <Route
             path="analytics"
             element={
               <ProtectedRoute requiredRole="Insurer">
@@ -112,7 +121,6 @@ function AppShell() {
             }
           />
         </Route>
-      
 
         {/* Catch all route - redirect to appropriate dashboard */}
         <Route
